@@ -117,6 +117,39 @@ pub fn ensure_config(dirs: &[PathBuf], force: bool) -> Result<()> {
     Ok(())
 }
 
+#[cfg(test)]
+fn temp_dir(name: &str) -> PathBuf {
+    let dir = std::env::temp_dir().join(format!("wagon-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).expect("create temp dir");
+    dir
+}
+
+#[test]
+fn ensure_config_accepts_dirs_with_config() -> Result<()> {
+    ensure_config(&[PathBuf::from("test/repo/bash")], false)
+}
+
+#[test]
+fn ensure_config_rejects_dirs_without_config() -> Result<()> {
+    let dir = temp_dir("noconf");
+    assert!(ensure_config(std::slice::from_ref(&dir), false).is_err());
+    assert!(ensure_config(std::slice::from_ref(&dir), true).is_ok());
+    fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
+#[test]
+fn ensure_config_finds_config_in_parent() -> Result<()> {
+    let dir = temp_dir("parentconf");
+    fs::write(dir.join(CONFFILE_NAME), "")?;
+    let sub = dir.join("sub");
+    fs::create_dir_all(&sub)?;
+    ensure_config(&[sub], false)?;
+    fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
 #[test]
 fn test_get_config() -> Result<()> {
     let test_base = PathBuf::from("test/repo/bash");
