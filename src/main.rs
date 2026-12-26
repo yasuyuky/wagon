@@ -308,4 +308,28 @@ mod tests {
             vec![PathBuf::from("/other/dir")]
         );
     }
+
+    #[test]
+    fn canonicalized_parent_escape_is_not_covered_by_base_config() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("wagon-escape-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("repo"))?;
+        std::fs::create_dir_all(root.join("unrelated"))?;
+        std::fs::write(root.join("repo").join(CONFFILE_NAME), "")?;
+
+        let dirs = canonicalize_dirs(resolve_dirs(
+            &root.join("repo"),
+            vec![PathBuf::from("../unrelated")],
+        ))?;
+        assert_eq!(dirs, vec![root.join("unrelated").canonicalize()?]);
+        assert!(config::ensure_config(&dirs, false).is_err());
+
+        std::fs::remove_dir_all(&root)?;
+        Ok(())
+    }
+
+    #[test]
+    fn canonicalize_dirs_fails_for_missing_dirs() {
+        assert!(canonicalize_dirs(vec![PathBuf::from("test/repo/does-not-exist")]).is_err());
+    }
 }
