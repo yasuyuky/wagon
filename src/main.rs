@@ -164,6 +164,10 @@ struct ApplyArgs {
     /// Proceed even if no .wagon.toml is found in the target directory or its parents.
     #[clap(long)]
     force: bool,
+
+    /// Show what would be done without changing any files.
+    #[clap(long, short = 'n')]
+    dry_run: bool,
 }
 
 #[allow(clippy::enum_variant_names)]
@@ -240,12 +244,12 @@ fn main() -> Result<()> {
         Command::Copy { dir, apply } => {
             let dirs = resolve_dirs(&base, dir);
             config::ensure_config(&dirs, apply.force)?;
-            copy::copy_dirs(&dirs)?
+            copy::copy_dirs(&dirs, apply.dry_run)?
         }
         Command::Link { dir, apply } => {
             let dirs = resolve_dirs(&base, dir);
             config::ensure_config(&dirs, apply.force)?;
-            link::link_dirs(&dirs)?
+            link::link_dirs(&dirs, apply.dry_run)?
         }
         Command::Unlink { dir } => link::unlink_dirs(&resolve_dirs(&base, dir))?,
         Command::List { dir } => show::show_list(&resolve_dirs(&base, dir))?,
