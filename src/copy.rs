@@ -49,6 +49,15 @@ fn test_copy() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn copy_dry_run_does_not_copy_files() -> Result<()> {
+    let test_base = PathBuf::from("test/repo/bash");
+    let test_backupdir = &PathBuf::from("test/backup");
+    copy(&test_base, test_backupdir, true)?;
+    assert!(!PathBuf::from("test/home/.bashrc").exists());
+    Ok(())
+}
+
 pub fn copy_dirs(dirs: &[PathBuf], dry_run: bool) -> Result<()> {
     let backupdir = get_backuppath()?;
     for dir in dirs {

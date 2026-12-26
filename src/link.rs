@@ -102,6 +102,16 @@ fn test_link() -> Result<()> {
     Ok(())
 }
 
+#[test]
+fn link_dry_run_does_not_create_links() -> Result<()> {
+    let test_base = PathBuf::from("test/repo/bash");
+    let test_backupdir = &PathBuf::from("test/backup");
+    link(&test_base, test_backupdir, true)?;
+    let link_path = PathBuf::from("test/home/.bashrc");
+    assert!(fs::symlink_metadata(&link_path).is_err());
+    Ok(())
+}
+
 pub fn link_dirs(dirs: &[PathBuf], dry_run: bool) -> Result<()> {
     let backupdir = get_backuppath()?;
     for dir in dirs {
