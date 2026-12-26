@@ -139,6 +139,24 @@ fn ensure_config_finds_config_in_parent() -> Result<()> {
 }
 
 #[test]
+fn ensure_config_rejects_invalid_config() -> Result<()> {
+    let dir = temp_dir("invalidconf");
+    fs::write(dir.join(CONFFILE_NAME), "dest = [")?;
+    assert!(ensure_config(std::slice::from_ref(&dir), false).is_err());
+    fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
+#[test]
+fn ensure_config_rejects_config_for_another_os() -> Result<()> {
+    let dir = temp_dir("otherosconf");
+    fs::write(dir.join(CONFFILE_NAME), "os = \"not-a-real-os\"\n")?;
+    assert!(ensure_config(std::slice::from_ref(&dir), false).is_err());
+    fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
+#[test]
 fn test_get_config() -> Result<()> {
     let test_base = PathBuf::from("test/repo/bash");
     let config = get_config(&test_base)?;
