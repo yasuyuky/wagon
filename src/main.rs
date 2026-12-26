@@ -234,8 +234,11 @@ fn resolve_dirs(base: &Path, dirs: Vec<PathBuf>) -> Vec<PathBuf> {
 fn canonicalize_dirs(dirs: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
     dirs.into_iter()
         .map(|dir| {
-            dir.canonicalize()
-                .with_context(|| format!("failed to resolve {}", dir.display()))
+            let canonical = dir
+                .canonicalize()
+                .with_context(|| format!("failed to resolve {}", dir.display()))?;
+            anyhow::ensure!(canonical.is_dir(), "{} is not a directory", dir.display());
+            Ok(canonical)
         })
         .collect()
 }
