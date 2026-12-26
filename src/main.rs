@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{CommandFactory, Parser};
 use clap_complete::{generate, shells};
 use std::path::{Component, Path, PathBuf};
@@ -231,6 +231,15 @@ fn resolve_dirs(base: &Path, dirs: Vec<PathBuf>) -> Vec<PathBuf> {
     }
 }
 
+fn canonicalize_dirs(dirs: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
+    dirs.into_iter()
+        .map(|dir| {
+            dir.canonicalize()
+                .with_context(|| format!("failed to resolve {}", dir.display()))
+        })
+        .collect()
+}
+
 fn main() -> Result<()> {
     init_tracing();
     let opt = Opt::parse();
@@ -242,12 +251,12 @@ fn main() -> Result<()> {
     let base = opt.base.unwrap_or_else(|| current_dir.clone());
     match command {
         Command::Copy { dir, apply } => {
-            let dirs = resolve_dirs(&base, dir);
+            let dirs = canonicalize_dirs(resolve_dirs(&base, dir))?;
             config::ensure_config(&dirs, apply.force)?;
             copy::copy_dirs(&dirs, apply.dry_run)?
         }
         Command::Link { dir, apply } => {
-            let dirs = resolve_dirs(&base, dir);
+            let dirs = canonicalize_dirs(resolve_dirs(&base, dir))?;
             config::ensure_config(&dirs, apply.force)?;
             link::link_dirs(&dirs, apply.dry_run)?
         }
