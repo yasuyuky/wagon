@@ -240,6 +240,17 @@ fn canonicalize_dirs(dirs: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
         .collect()
 }
 
+fn apply_dirs(
+    base: &Path,
+    dir: Vec<PathBuf>,
+    apply: ApplyArgs,
+    run: fn(&[PathBuf], bool) -> Result<()>,
+) -> Result<()> {
+    let dirs = canonicalize_dirs(resolve_dirs(base, dir))?;
+    config::ensure_config(&dirs, apply.force)?;
+    run(&dirs, apply.dry_run)
+}
+
 fn main() -> Result<()> {
     init_tracing();
     let opt = Opt::parse();
@@ -250,16 +261,8 @@ fn main() -> Result<()> {
     let current_dir = std::env::current_dir().expect("current dir");
     let base = opt.base.unwrap_or_else(|| current_dir.clone());
     match command {
-        Command::Copy { dir, apply } => {
-            let dirs = canonicalize_dirs(resolve_dirs(&base, dir))?;
-            config::ensure_config(&dirs, apply.force)?;
-            copy::copy_dirs(&dirs, apply.dry_run)?
-        }
-        Command::Link { dir, apply } => {
-            let dirs = canonicalize_dirs(resolve_dirs(&base, dir))?;
-            config::ensure_config(&dirs, apply.force)?;
-            link::link_dirs(&dirs, apply.dry_run)?
-        }
+        Command::Copy { dir, apply } => apply_dirs(&base, dir, apply, copy::copy_dirs)?,
+        Command::Link { dir, apply } => apply_dirs(&base, dir, apply, link::link_dirs)?,
         Command::Unlink { dir } => link::unlink_dirs(&resolve_dirs(&base, dir))?,
         Command::List { dir } => show::show_list(&resolve_dirs(&base, dir))?,
         Command::Init { dir } => init::run_inits(&resolve_dirs(&base, dir))?,
