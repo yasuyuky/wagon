@@ -84,6 +84,39 @@ pub fn get_config(base: &Path) -> Result<Option<Config>> {
     Ok(None)
 }
 
+pub fn has_config(base: &Path) -> Result<bool> {
+    let longest = base.join(Path::new(CONFFILE_NAME));
+    let mut components = longest.components();
+    while components.next_back().is_some() {
+        let compstr = components.as_path().to_str().unwrap_or_default();
+        let confpat = format!("{compstr}/{CONFFILE_NAME}*");
+        if glob(&confpat)?.flatten().any(|p| p.is_file()) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+pub fn ensure_config(dirs: &[PathBuf], force: bool) -> Result<()> {
+    for dir in dirs {
+        if has_config(dir)? {
+            continue;
+        }
+        if force {
+            tracing::warn!(
+                "{CONFFILE_NAME} not found for {}; continuing due to --force",
+                dir.display()
+            );
+        } else {
+            anyhow::bail!(
+                "{CONFFILE_NAME} not found in {} or its parents; use --force to proceed anyway",
+                dir.display()
+            );
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn test_get_config() -> Result<()> {
     let test_base = PathBuf::from("test/repo/bash");

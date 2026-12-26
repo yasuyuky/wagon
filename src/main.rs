@@ -59,6 +59,9 @@ enum Command {
         /// One or more subdirectories under the base to process.
         /// Defaults to base when omitted.
         dir: Vec<PathBuf>,
+
+        #[clap(flatten)]
+        apply: ApplyArgs,
     },
 
     /// Create symlinks in the destination to files in the repo.
@@ -70,6 +73,9 @@ enum Command {
         /// One or more subdirectories under the base to process.
         /// Defaults to base when omitted.
         dir: Vec<PathBuf>,
+
+        #[clap(flatten)]
+        apply: ApplyArgs,
     },
 
     /// Remove symlinks previously created by `link`.
@@ -152,6 +158,14 @@ enum Command {
     },
 }
 
+/// Options shared by commands that write into the destination.
+#[derive(Debug, clap::Args)]
+struct ApplyArgs {
+    /// Proceed even if no .wagon.toml is found in the target directory or its parents.
+    #[clap(long)]
+    force: bool,
+}
+
 #[allow(clippy::enum_variant_names)]
 #[derive(Debug, Parser)]
 #[clap(rename_all = "kebab-case")]
@@ -223,8 +237,16 @@ fn main() -> Result<()> {
     let current_dir = std::env::current_dir().expect("current dir");
     let base = opt.base.unwrap_or_else(|| current_dir.clone());
     match command {
-        Command::Copy { dir } => copy::copy_dirs(&resolve_dirs(&base, dir))?,
-        Command::Link { dir } => link::link_dirs(&resolve_dirs(&base, dir))?,
+        Command::Copy { dir, apply } => {
+            let dirs = resolve_dirs(&base, dir);
+            config::ensure_config(&dirs, apply.force)?;
+            copy::copy_dirs(&dirs)?
+        }
+        Command::Link { dir, apply } => {
+            let dirs = resolve_dirs(&base, dir);
+            config::ensure_config(&dirs, apply.force)?;
+            link::link_dirs(&dirs)?
+        }
         Command::Unlink { dir } => link::unlink_dirs(&resolve_dirs(&base, dir))?,
         Command::List { dir } => show::show_list(&resolve_dirs(&base, dir))?,
         Command::Init { dir } => init::run_inits(&resolve_dirs(&base, dir))?,
