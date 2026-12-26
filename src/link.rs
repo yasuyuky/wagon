@@ -17,9 +17,12 @@ fn target_is_missing(path: &Path) -> Result<bool> {
     }
 }
 
-fn link(base: &Path, backupdir: &Path) -> Result<()> {
+fn link(base: &Path, backupdir: &Path, dry_run: bool) -> Result<()> {
+    let suffix = if dry_run { " (dry-run)" } else { "" };
     for link in list_items(base, false)? {
-        fs::create_dir_all(link.target.parent().unwrap_or_else(|| Path::new("/")))?;
+        if !dry_run {
+            fs::create_dir_all(link.target.parent().unwrap_or_else(|| Path::new("/")))?;
+        }
         if let Ok(readlink) = fs::read_link(&link.target) {
             if readlink == link.source {
                 eprintln!("{} {link} (exists)", "SKIPPED:".cyan());
@@ -33,15 +36,29 @@ fn link(base: &Path, backupdir: &Path) -> Result<()> {
                         display_path(&readlink)
                     );
                 }
-                eprintln!("{} {}", "LINK BACKUP:".yellow(), display_path(&link.target));
-                backup(backupdir, &link.target)?;
+                eprintln!(
+                    "{} {}{suffix}",
+                    "LINK BACKUP:".yellow(),
+                    display_path(&link.target)
+                );
+                if !dry_run {
+                    backup(backupdir, &link.target)?;
+                }
             }
         } else if link.target.exists() {
-            eprintln!("{} {}", "BACKUP:".yellow(), display_path(&link.target));
-            backup(backupdir, &link.target)?;
+            eprintln!(
+                "{} {}{suffix}",
+                "BACKUP:".yellow(),
+                display_path(&link.target)
+            );
+            if !dry_run {
+                backup(backupdir, &link.target)?;
+            }
         }
-        unix::fs::symlink(&link.source, &link.target)?;
-        eprintln!("{} {}", "LINKED:".green(), link);
+        if !dry_run {
+            unix::fs::symlink(&link.source, &link.target)?;
+        }
+        eprintln!("{} {}{suffix}", "LINKED:".green(), link);
     }
     Ok(())
 }
@@ -76,7 +93,7 @@ fn unlink(base: &Path) -> Result<()> {
 fn test_link() -> Result<()> {
     let test_base = PathBuf::from("test/repo/bash");
     let test_backupdir = &PathBuf::from("test/backup");
-    link(&test_base, test_backupdir)?;
+    link(&test_base, test_backupdir, false)?;
     let link_path = PathBuf::from("test/home/.bashrc");
     assert!(link_path.exists());
     assert!(fs::read_link(&link_path).is_ok());
@@ -85,10 +102,20 @@ fn test_link() -> Result<()> {
     Ok(())
 }
 
-pub fn link_dirs(dirs: &[PathBuf]) -> Result<()> {
+#[test]
+fn link_dry_run_does_not_create_links() -> Result<()> {
+    let test_base = PathBuf::from("test/repo/bash");
+    let test_backupdir = &PathBuf::from("test/backup");
+    link(&test_base, test_backupdir, true)?;
+    let link_path = PathBuf::from("test/home/.bashrc");
+    assert!(fs::symlink_metadata(&link_path).is_err());
+    Ok(())
+}
+
+pub fn link_dirs(dirs: &[PathBuf], dry_run: bool) -> Result<()> {
     let backupdir = get_backuppath()?;
     for dir in dirs {
-        link(dir, &backupdir)?
+        link(dir, &backupdir, dry_run)?
     }
     Ok(())
 }

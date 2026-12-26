@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use clap::{CommandFactory, Parser};
 use clap_complete::{generate, shells};
 use std::path::{Component, Path, PathBuf};
@@ -59,6 +59,9 @@ enum Command {
         /// One or more subdirectories under the base to process.
         /// Defaults to base when omitted.
         dir: Vec<PathBuf>,
+
+        #[clap(flatten)]
+        apply: ApplyArgs,
     },
 
     /// Create symlinks in the destination to files in the repo.
@@ -70,6 +73,9 @@ enum Command {
         /// One or more subdirectories under the base to process.
         /// Defaults to base when omitted.
         dir: Vec<PathBuf>,
+
+        #[clap(flatten)]
+        apply: ApplyArgs,
     },
 
     /// Remove symlinks previously created by `link`.
@@ -152,6 +158,18 @@ enum Command {
     },
 }
 
+/// Options shared by commands that write into the destination.
+#[derive(Debug, clap::Args)]
+struct ApplyArgs {
+    /// Proceed even if no .wagon.toml is found in the target directory or its parents.
+    #[clap(long)]
+    force: bool,
+
+    /// Show what would be done without changing any files.
+    #[clap(long, short = 'n')]
+    dry_run: bool,
+}
+
 #[allow(clippy::enum_variant_names)]
 #[derive(Debug, Parser)]
 #[clap(rename_all = "kebab-case")]
@@ -213,6 +231,29 @@ fn resolve_dirs(base: &Path, dirs: Vec<PathBuf>) -> Vec<PathBuf> {
     }
 }
 
+fn canonicalize_dirs(dirs: Vec<PathBuf>) -> Result<Vec<PathBuf>> {
+    dirs.into_iter()
+        .map(|dir| {
+            let canonical = dir
+                .canonicalize()
+                .with_context(|| format!("failed to resolve {}", dir.display()))?;
+            anyhow::ensure!(canonical.is_dir(), "{} is not a directory", dir.display());
+            Ok(canonical)
+        })
+        .collect()
+}
+
+fn apply_dirs(
+    base: &Path,
+    dir: Vec<PathBuf>,
+    apply: ApplyArgs,
+    run: fn(&[PathBuf], bool) -> Result<()>,
+) -> Result<()> {
+    let dirs = canonicalize_dirs(resolve_dirs(base, dir))?;
+    config::ensure_config(&dirs, apply.force)?;
+    run(&dirs, apply.dry_run)
+}
+
 fn main() -> Result<()> {
     init_tracing();
     let opt = Opt::parse();
@@ -223,8 +264,8 @@ fn main() -> Result<()> {
     let current_dir = std::env::current_dir().expect("current dir");
     let base = opt.base.unwrap_or_else(|| current_dir.clone());
     match command {
-        Command::Copy { dir } => copy::copy_dirs(&resolve_dirs(&base, dir))?,
-        Command::Link { dir } => link::link_dirs(&resolve_dirs(&base, dir))?,
+        Command::Copy { dir, apply } => apply_dirs(&base, dir, apply, copy::copy_dirs)?,
+        Command::Link { dir, apply } => apply_dirs(&base, dir, apply, link::link_dirs)?,
         Command::Unlink { dir } => link::unlink_dirs(&resolve_dirs(&base, dir))?,
         Command::List { dir } => show::show_list(&resolve_dirs(&base, dir))?,
         Command::Init { dir } => init::run_inits(&resolve_dirs(&base, dir))?,
@@ -272,5 +313,34 @@ mod tests {
             resolve_dirs(Path::new("/repo"), vec![PathBuf::from("/other/./dir")]),
             vec![PathBuf::from("/other/dir")]
         );
+    }
+
+    #[test]
+    fn canonicalized_parent_escape_is_not_covered_by_base_config() -> Result<()> {
+        let root = std::env::temp_dir().join(format!("wagon-escape-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(root.join("repo"))?;
+        std::fs::create_dir_all(root.join("unrelated"))?;
+        std::fs::write(root.join("repo").join(CONFFILE_NAME), "")?;
+
+        let dirs = canonicalize_dirs(resolve_dirs(
+            &root.join("repo"),
+            vec![PathBuf::from("../unrelated")],
+        ))?;
+        assert_eq!(dirs, vec![root.join("unrelated").canonicalize()?]);
+        assert!(config::ensure_config(&dirs, false).is_err());
+
+        std::fs::remove_dir_all(&root)?;
+        Ok(())
+    }
+
+    #[test]
+    fn canonicalize_dirs_rejects_files() {
+        assert!(canonicalize_dirs(vec![PathBuf::from("test/repo/bash/.bashrc")]).is_err());
+    }
+
+    #[test]
+    fn canonicalize_dirs_fails_for_missing_dirs() {
+        assert!(canonicalize_dirs(vec![PathBuf::from("test/repo/does-not-exist")]).is_err());
     }
 }
