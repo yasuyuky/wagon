@@ -55,6 +55,15 @@ You can also use the `copy` subcommand to copy files.
 wagon copy .
 ```
 
+`link` and `copy` refuse to run unless a `.wagon.toml` exists in the target directory or one of its parents.
+This prevents accidentally linking an unrelated directory into your home.
+Pass `--force` to proceed without one, and `--dry-run` (`-n`) to preview the changes without touching any files.
+
+```console
+wagon link --dry-run .
+wagon link --force .
+```
+
 ## `wagon repo` Command
 
 ```console
