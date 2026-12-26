@@ -335,6 +335,11 @@ mod tests {
     }
 
     #[test]
+    fn canonicalize_dirs_rejects_files() {
+        assert!(canonicalize_dirs(vec![PathBuf::from("test/repo/bash/.bashrc")]).is_err());
+    }
+
+    #[test]
     fn canonicalize_dirs_fails_for_missing_dirs() {
         assert!(canonicalize_dirs(vec![PathBuf::from("test/repo/does-not-exist")]).is_err());
     }
